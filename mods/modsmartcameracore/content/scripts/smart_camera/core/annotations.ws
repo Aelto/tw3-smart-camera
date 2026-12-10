@@ -1,6 +1,17 @@
 @addField(CR4Player)
 var smart_camera_data: SC_data;
 
+@addField(CR4Player)
+var smart_camera_processor: SC_processor;
+
+@wrapMethod(CR4Player)
+function OnSpawned() {
+  wrappedMethod();
+
+  this.smart_camera_processor = new SC_processor in this;
+  this.smart_camera_processor.init(this);
+}
+
 @wrapMethod(CR4Player)
 function OnGameCameraTick(
   out moveData: SCameraMovementData,

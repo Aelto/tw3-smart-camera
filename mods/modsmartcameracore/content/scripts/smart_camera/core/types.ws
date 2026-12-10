@@ -11,9 +11,56 @@ struct SC_data {
   var time_before_bone_fetch: float;
 
   /**
-   * Set to the previously run camera mode
+   * ------------------------------------------------------------------------
+   * Hand-off area between the processor's state loops and the camera tick.
+   *
+   * The active state's loop writes the desired camera values once per frame,
+   * the OnGameCameraTick event reads them to move and transition the camera,
+   * and writes back the current camera position and rotation so the states
+   * can adjust their calculations based on them.
+   * ------------------------------------------------------------------------
    */
-  var previous_camera_mode: SC_cameraMode;
+  var processor_active_state: name;
+  var processor_camera_active: bool;
+
+  /**
+   * Whether the tick has to fetch the camera's pivot controllers and apply
+   * the fov, the horse camera state leaves the vanilla controllers in place.
+   */
+  var processor_configure_camera: bool;
+  var processor_desired_position: Vector;
+  var processor_desired_distance: float;
+
+  var processor_desired_yaw: float;
+  var processor_yaw_strength: float;
+  var processor_set_desired_heading: bool;
+
+  var processor_desired_pitch: float;
+  var processor_desired_pitch_controller: float;
+  var processor_set_desired_pitch: bool;
+  var processor_pitch_strength: float;
+
+  var processor_desired_roll: float;
+  var processor_roll_strength: float;
+
+  var processor_desired_offset: Vector;
+  var processor_offset_strength: float;
+
+  /**
+   * One-shot flag: the next tick zeroes the camera's roll angle, set when
+   * leaving the horse camera.
+   */
+  var processor_reset_roll: bool;
+
+  var processor_horse_component: W3HorseComponent;
+
+  /**
+   * The camera's current state, written by the tick every frame.
+   */
+  var camera_position: Vector;
+  var camera_yaw: float;
+  var camera_pitch: float;
+  var camera_roll: float;
 
   /**
    * The user can tell the camera to move a little left and right. This value
@@ -101,7 +148,6 @@ struct SC_settings {
   var is_enabled_in_combat: bool;
   var is_enabled_in_exploration: bool;
   var is_enabled_on_horse: bool;
-  var is_enabled_on_boat: bool;
   var is_enabled_with_mouse: bool;
 
   var camera_zoom: float;
@@ -131,9 +177,4 @@ struct SC_settings {
   var exploration_autocenter_enabled: bool;
   var exploration_shake_intensity: float;
   var exploration_offset_intensity: float;
-}
-
-enum SC_cameraMode {
-  SCCM_Exploration,
-  SCCM_Horse
 }

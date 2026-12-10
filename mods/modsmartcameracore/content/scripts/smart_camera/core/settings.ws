@@ -8,7 +8,6 @@ function SC_reloadSettings(out settings: SC_settings) {
     settings.is_enabled_in_combat = SC_isEnabledInCombat();
     settings.is_enabled_in_exploration = SC_isEnabledInExploration();
     settings.is_enabled_on_horse = SC_isEnabledOnHorse();
-    settings.is_enabled_on_boat = SC_isEnabledOnBoat();
     settings.is_enabled_with_mouse = SC_isEnabledWithMouse();
     settings.camera_zoom = SC_getCameraZoom();
     settings.camera_zoom_max = SC_getCameraZoomMax();
@@ -29,7 +28,6 @@ function SC_reloadSettings(out settings: SC_settings) {
     settings.is_enabled_in_combat = true;
     settings.is_enabled_in_exploration = true;
     settings.is_enabled_on_horse = true;
-    settings.is_enabled_on_boat = true;
     settings.is_enabled_with_mouse = true;
     settings.camera_zoom = 3.5;
     settings.camera_zoom_max = 10;
@@ -70,12 +68,6 @@ function SC_isEnabledOnHorse(): bool {
   return theGame
     .GetInGameConfigWrapper()
     .GetVarValue('SCgeneral', 'SCmodEnabledOnHorse');
-}
-
-function SC_isEnabledOnBoat(): bool {
-  return theGame
-    .GetInGameConfigWrapper()
-    .GetVarValue('SCgeneral', 'SCmodEnabledOnBoat');
 }
 
 function SC_isEnabledWithMouse(): bool {
