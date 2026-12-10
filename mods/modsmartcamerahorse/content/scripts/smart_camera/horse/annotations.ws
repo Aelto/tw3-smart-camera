@@ -3,13 +3,14 @@ function OnGameCameraPostTick(
   out moveData: SCameraMovementData,
   dt: float
 ) {
-  if (SC_horseOnCameraTickPostTick(
-    parent,
-    (W3HorseComponent)vehicle,
-    (CCustomCamera)theCamera.GetTopmostCameraObject(),
-    moveData,
-    dt
-  )) {
+  if (
+    parent.smart_camera_processor &&
+    parent.smart_camera_processor.horseCameraPostTick(
+      (W3HorseComponent)vehicle,
+      moveData,
+      dt
+    )
+  ) {
     return true;
   }
 
