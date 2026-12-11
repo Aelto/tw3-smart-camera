@@ -136,10 +136,10 @@ state SC_Default in SC_processor {
     var desired: name;
 
     while (true) {
-      desired = this.pickState();
+      desired = parent.pickState();
 
       if (desired != 'SC_Default') {
-        this.GoToState(desired);
+        parent.GoToState(desired);
         return;
       }
 
@@ -162,10 +162,10 @@ state SC_Combat in SC_processor {
     var target_data: SC_CombatTargetData;
 
     while (true) {
-      delta = this.frameDelta();
+      delta = parent.frameDelta();
 
-      if (this.pickState() != 'SC_Combat') {
-        this.GoToState(this.pickState());
+      if (parent.pickState() != 'SC_Combat') {
+        parent.GoToState(parent.pickState());
         return;
       }
 
@@ -396,10 +396,10 @@ state SC_Exploration in SC_processor {
     var rotation_tendency_curved: float;
 
     while (true) {
-      delta = this.frameDelta();
+      delta = parent.frameDelta();
 
-      if (this.pickState() != 'SC_Exploration') {
-        this.GoToState(this.pickState());
+      if (parent.pickState() != 'SC_Exploration') {
+        parent.GoToState(parent.pickState());
         return;
       }
 

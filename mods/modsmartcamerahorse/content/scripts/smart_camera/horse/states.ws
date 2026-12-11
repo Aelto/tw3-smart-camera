@@ -28,10 +28,10 @@ state SC_Horse in SC_processor {
     var horse_speed: float;
 
     while (true) {
-      delta = this.frameDelta();
+      delta = parent.frameDelta();
 
-      if (this.pickState() != 'SC_Horse') {
-        this.GoToState(this.pickState());
+      if (parent.pickState() != 'SC_Horse') {
+        parent.GoToState(parent.pickState());
         return;
       }
 
