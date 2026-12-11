@@ -6,7 +6,6 @@
         <Entry varId="SCmodEnabledInCombat" value="1" />
         <Entry varId="SCmodEnabledInExploration" value="1" />
         <Entry varId="SCmodEnabledOnHorse" value="1" />
-        <Entry varId="SCmodEnabledOnBoat" value="1" />
         <Entry varId="SChorizontalSensitivity" value="1" />
         <Entry varId="SCcameraZoom" value="3.5" />
         <Entry varId="SCcameraZoomMax" value="20" />
@@ -27,7 +26,6 @@
         <Entry varId="SCmodEnabledInCombat" value="1" />
         <Entry varId="SCmodEnabledInExploration" value="1" />
         <Entry varId="SCmodEnabledOnHorse" value="1" />
-        <Entry varId="SCmodEnabledOnBoat" value="1" />
         <Entry varId="SChorizontalSensitivity" value="1" />
         <Entry varId="SCcameraZoom" value="3.5" />
         <Entry varId="SCcameraZoomMax" value="20" />
@@ -49,7 +47,6 @@
         <Var id="SCmodEnabledInCombat" displayName="sc_mod_enabled_combat" displayType="TOGGLE" />
         <Var id="SCmodEnabledInExploration" displayName="sc_mod_enabled_exploration" displayType="TOGGLE" />
         <Var id="SCmodEnabledOnHorse" displayName="sc_mod_enabled_horse" displayType="TOGGLE" />
-        <Var id="SCmodEnabledOnBoat" displayName="sc_mod_enabled_boat" displayType="TOGGLE" />
         <Var id="SCmodEnabledWithMouse" displayName="sc_enabled_with_mouse" displayType="TOGGLE" />
 
         <Var id="SeparatorGlobal" displayName="sc_global" displayType="SEPARATOR" tags="customDisplayName" />
