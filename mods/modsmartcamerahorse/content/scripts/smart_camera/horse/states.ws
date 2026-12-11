@@ -4,7 +4,7 @@
  * current state and apply the desired values computed by this state.
  */
 state SC_Horse in SC_processor {
-  event OnEnter() {
+  event OnEnterState(prevStateName: name) {
     player.smart_camera_data.processor_active_state = 'SC_Horse';
 
     // forces a bone index refetch on the first iteration, previously done
@@ -14,7 +14,7 @@ state SC_Horse in SC_processor {
     SC_Horse_update();
   }
 
-  event OnExit() {
+  event OnLeaveState(nextStateName: name) {
     // the exploration camera zeroes the camera's roll angle on its first tick
     // after the horse camera.
     player.smart_camera_data.processor_reset_roll = true;

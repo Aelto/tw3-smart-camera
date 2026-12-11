@@ -125,7 +125,7 @@ statemachine class SC_processor {
 }
 
 state SC_Default in SC_processor {
-  event OnEnter() {
+  event OnEnterState(prevStateName: name) {
     player.smart_camera_data.processor_active_state = 'SC_Default';
     player.smart_camera_data.processor_camera_active = false;
 
@@ -149,7 +149,7 @@ state SC_Default in SC_processor {
 }
 
 state SC_Combat in SC_processor {
-  event OnEnter() {
+  event OnEnterState(prevStateName: name) {
     player.smart_camera_data.processor_active_state = 'SC_Combat';
 
     SC_Combat_update();
@@ -349,7 +349,7 @@ state SC_Combat in SC_processor {
 }
 
 state SC_Exploration in SC_processor {
-  event OnEnter() {
+  event OnEnterState(prevStateName: name) {
     player.smart_camera_data.processor_active_state = 'SC_Exploration';
 
     SC_Exploration_update();
