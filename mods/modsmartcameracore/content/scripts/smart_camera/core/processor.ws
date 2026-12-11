@@ -132,7 +132,7 @@ state SC_Default in SC_processor {
     SC_Default_update();
   }
 
-  function SC_Default_update() {
+  latent function SC_Default_update() {
     var desired: name;
 
     while (true) {
@@ -149,19 +149,18 @@ state SC_Default in SC_processor {
 }
 
 state SC_Combat in SC_processor {
+  var is_mean_position_too_high: bool;
+  var rotation: EulerAngles;
+  var target_data: SC_CombatTargetData;
+
   event OnEnterState(prevStateName: name) {
     player.smart_camera_data.processor_active_state = 'SC_Combat';
 
     SC_Combat_update();
   }
 
-  function SC_Combat_update() {
+  latent function SC_Combat_update() {
     var delta: float;
-    var is_mean_position_too_high: bool;
-    var player_heading: float;
-    var player_position: Vector;
-    var rotation: EulerAngles;
-    var target_data: SC_CombatTargetData;
 
     while (true) {
       delta = frameDelta();
@@ -171,201 +170,223 @@ state SC_Combat in SC_processor {
         return;
       }
 
-      player.smart_camera_data.processor_camera_active = true;
-      player.smart_camera_data.processor_configure_camera = true;
-      player.smart_camera_data.processor_desired_position = player.GetWorldPosition();
-      player.smart_camera_data.processor_desired_distance = 3.5f;
-      player.smart_camera_data.processor_offset_strength =
-        player.smart_camera_data.settings.overall_speed
-        * 0.2
-        * player.smart_camera_data.combat_start_smoothing;
-
-      player_position = player.GetWorldPosition();
-      player_heading = player.GetHeading();
-
-      // 3 seconds
-      player.smart_camera_data.combat_start_smoothing = LerpF(
-        0.33 * delta,
-        player.smart_camera_data.combat_start_smoothing,
-        1
-      );
-
-      target_data = player.SC_computeCombatTargetData(
-        player_position,
-        delta
-      );
-
-      is_mean_position_too_high = target_data.mean_position.Z - player_position.Z > 3.5;
-
-      if (target_data.should_lower_pitch) {
-        // lower the position so the camera looks down
-        target_data.mean_position.Z -= 1.5 * target_data.lower_pitch_amount;
-
-        SC_updateCursor(
-          delta,
-          player.smart_camera_data.pitch_correction_cursor,
-          true
-        );
-      }
-      else if (
-        player.smart_camera_data.combat_start_smoothing < 1 &&
-        target_data.hostile_enemies_count > 0
-      ) {
-        target_data.mean_position.Z -= 1;
-
-        SC_updateCursor(
-          delta,
-          player.smart_camera_data.pitch_correction_cursor,
-          true
-        );
-      }
-      else {
-        SC_updateCursor(
-          // the slighly slower decrease means the camera will always take a few
-          // extra milliseconds to aim back at the mean_position before stopping
-          // all corrections
-          delta * 0.8,
-          player.smart_camera_data.pitch_correction_cursor,
-          false
-        );
-      }
-
-      rotation = VecToRotation(
-        target_data.mean_position - player.smart_camera_data.camera_position
-      );
-      rotation.Pitch *= -1;
-
-      player.smart_camera_data.desired_x_direction += theInput.GetActionValue(
-        'GI_AxisRightX'
-      )
-        * delta
-        * player.smart_camera_data.settings.horizontal_sensitivity;
-
-      player.smart_camera_data.desired_x_direction = LerpF(
-        delta * 0.3,
-        player.smart_camera_data.desired_x_direction,
-        0
-      );
-
-      player.smart_camera_data.camera_disable_cursor = SC_updateCursor(
-        delta * 0.25,
-        player.smart_camera_data.camera_disable_cursor,
-        player.GetIsSprinting()
-      );
-
-      if (
-        AbsF(
-          player.smart_camera_data.desired_x_direction
-        ) > 0.25
-      ) {
-        player.smart_camera_data.camera_disable_cursor = 1;
-      }
-
-      player.smart_camera_data.processor_set_desired_heading = false;
-      player.smart_camera_data.processor_set_desired_pitch = false;
-      player.smart_camera_data.processor_yaw_strength = 0;
-      player.smart_camera_data.processor_pitch_strength = 0;
-
-      //#region yaw correction
-      if (player.smart_camera_data.camera_disable_cursor < 0) {
-        player.smart_camera_data.processor_set_desired_heading = true;
-
-        if (target_data.hostile_enemies_count > 0) {
-          player.smart_camera_data.processor_desired_yaw = rotation.Yaw;
-          player.smart_camera_data.processor_yaw_strength =
-            player.smart_camera_data.settings.overall_speed
-            * player.smart_camera_data.combat_start_smoothing
-            * 2;
-        }
-        // that's for when you're in combat but there are no enemies targetting Geralt
-        // or if the camera is disabled because the player is sprinting for a few
-        // seconds
-        else {
-          player.smart_camera_data.processor_desired_yaw = player_heading;
-          player.smart_camera_data.processor_yaw_strength =
-            player.smart_camera_data.settings.overall_speed
-            * player.smart_camera_data.combat_start_smoothing;
-        }
-      }
-      //#endregion yaw correction
-
-      //#region pitch correction
-      // some pitch correction if the mean position is too high compared to the
-      // player, which means the target is probably off camera.
-      if (thePlayer.IsCameraLockedToTarget()) {
-        player.smart_camera_data.processor_set_desired_pitch = true;
-        player.smart_camera_data.processor_desired_pitch_controller = rotation.Pitch - 15;
-        player.smart_camera_data.processor_desired_pitch = rotation.Pitch - 15;
-        player.smart_camera_data.processor_pitch_strength =
-          player.smart_camera_data.settings.overall_speed
-          * player.smart_camera_data.combat_start_smoothing;
-      }
-      else if (player.smart_camera_data.pitch_correction_cursor > 0) {
-        player.smart_camera_data.processor_set_desired_pitch = true;
-        player.smart_camera_data.processor_desired_pitch_controller = rotation.Pitch;
-        player.smart_camera_data.processor_desired_pitch = MaxF(rotation.Pitch, -30);
-        player.smart_camera_data.processor_pitch_strength =
-          player.smart_camera_data.settings.overall_speed;
-      }
-      //#endregion pitch correction
-
-      //#region roll correction
-      player.smart_camera_data.processor_desired_roll =
-        player.smart_camera_data.settings.camera_tilt_intensity
-        * AngleDistance(
-          player.smart_camera_data.camera_yaw,
-          rotation.Yaw
-        )
-        * 0.03;
-      player.smart_camera_data.processor_roll_strength =
-        player.smart_camera_data.settings.overall_speed;
-      //#endregion roll correction
-
-      player.smart_camera_data.processor_desired_offset = Vector(
-        // x axis: horizontal position, left to right
-        player.smart_camera_data.settings.camera_horizontal_position,
-        // y axis: horizontal position, front to back
-        ClampF(
-          4
-            - player.smart_camera_data.settings.camera_zoom
-            + target_data.offset_from_targets_in_back
-            + ((int)is_mean_position_too_high * -1),
-          -player.smart_camera_data.settings.camera_zoom_max,
-          player.smart_camera_data.settings.camera_zoom_max
-        ),
-        // z axis: vertical position, bottom to top
-        ClampF(
-          player.smart_camera_data.settings.camera_height
-            + ((int)is_mean_position_too_high * 0.2)
-            + target_data.lower_pitch_amount * 1.5 * player.smart_camera_data.pitch_correction_cursor,
-          -player.smart_camera_data.settings.camera_height_max,
-          player.smart_camera_data.settings.camera_height_max
-        )
-      );
+      SC_Combat_beginFrame();
+      SC_Combat_updateSmoothing(delta);
+      SC_Combat_updateTargetData(delta);
+      SC_Combat_updateCursors(delta);
+      SC_Combat_updateYaw();
+      SC_Combat_updatePitch();
+      SC_Combat_updateRoll();
+      SC_Combat_updateOffset();
 
       SleepOneFrame();
     }
   }
+
+  function SC_Combat_beginFrame() {
+    player.smart_camera_data.processor_camera_active = true;
+    player.smart_camera_data.processor_configure_camera = true;
+    player.smart_camera_data.processor_desired_position = player.GetWorldPosition();
+    player.smart_camera_data.processor_desired_distance = 3.5f;
+    player.smart_camera_data.processor_offset_strength =
+      player.smart_camera_data.settings.overall_speed
+      * 0.2
+      * player.smart_camera_data.combat_start_smoothing;
+    player.smart_camera_data.processor_set_desired_heading = false;
+    player.smart_camera_data.processor_set_desired_pitch = false;
+    player.smart_camera_data.processor_yaw_strength = 0;
+    player.smart_camera_data.processor_pitch_strength = 0;
+  }
+
+  function SC_Combat_updateSmoothing(delta: float) {
+    // 3 seconds
+    player.smart_camera_data.combat_start_smoothing = LerpF(
+      0.33 * delta,
+      player.smart_camera_data.combat_start_smoothing,
+      1
+    );
+  }
+
+  function SC_Combat_updateTargetData(delta: float) {
+    var player_position: Vector;
+
+    player_position = player.GetWorldPosition();
+
+    target_data = player.SC_computeCombatTargetData(
+      player_position,
+      delta
+    );
+
+    is_mean_position_too_high = target_data.mean_position.Z - player_position.Z > 3.5;
+
+    if (target_data.should_lower_pitch) {
+      // lower the position so the camera looks down
+      target_data.mean_position.Z -= 1.5 * target_data.lower_pitch_amount;
+
+      SC_updateCursor(
+        delta,
+        player.smart_camera_data.pitch_correction_cursor,
+        true
+      );
+    }
+    else if (
+      player.smart_camera_data.combat_start_smoothing < 1 &&
+      target_data.hostile_enemies_count > 0
+    ) {
+      target_data.mean_position.Z -= 1;
+
+      SC_updateCursor(
+        delta,
+        player.smart_camera_data.pitch_correction_cursor,
+        true
+      );
+    }
+    else {
+      SC_updateCursor(
+        // the slighly slower decrease means the camera will always take a few
+        // extra milliseconds to aim back at the mean_position before stopping
+        // all corrections
+        delta * 0.8,
+        player.smart_camera_data.pitch_correction_cursor,
+        false
+      );
+    }
+
+    rotation = VecToRotation(
+      target_data.mean_position - player.smart_camera_data.camera_position
+    );
+    rotation.Pitch *= -1;
+  }
+
+  function SC_Combat_updateCursors(delta: float) {
+    player.smart_camera_data.desired_x_direction += theInput.GetActionValue(
+      'GI_AxisRightX'
+    )
+      * delta
+      * player.smart_camera_data.settings.horizontal_sensitivity;
+
+    player.smart_camera_data.desired_x_direction = LerpF(
+      delta * 0.3,
+      player.smart_camera_data.desired_x_direction,
+      0
+    );
+
+    player.smart_camera_data.camera_disable_cursor = SC_updateCursor(
+      delta * 0.25,
+      player.smart_camera_data.camera_disable_cursor,
+      player.GetIsSprinting()
+    );
+
+    if (
+      AbsF(
+        player.smart_camera_data.desired_x_direction
+      ) > 0.25
+    ) {
+      player.smart_camera_data.camera_disable_cursor = 1;
+    }
+  }
+
+  function SC_Combat_updateYaw() {
+    if (player.smart_camera_data.camera_disable_cursor >= 0) {
+      return;
+    }
+
+    player.smart_camera_data.processor_set_desired_heading = true;
+
+    if (target_data.hostile_enemies_count > 0) {
+      player.smart_camera_data.processor_desired_yaw = rotation.Yaw;
+      player.smart_camera_data.processor_yaw_strength =
+        player.smart_camera_data.settings.overall_speed
+        * player.smart_camera_data.combat_start_smoothing
+        * 2;
+    }
+    // that's for when you're in combat but there are no enemies targetting Geralt
+    // or if the camera is disabled because the player is sprinting for a few
+    // seconds
+    else {
+      player.smart_camera_data.processor_desired_yaw = player.GetHeading();
+      player.smart_camera_data.processor_yaw_strength =
+        player.smart_camera_data.settings.overall_speed
+        * player.smart_camera_data.combat_start_smoothing;
+    }
+  }
+
+  function SC_Combat_updatePitch() {
+    // some pitch correction if the mean position is too high compared to the
+    // player, which means the target is probably off camera.
+    if (thePlayer.IsCameraLockedToTarget()) {
+      player.smart_camera_data.processor_set_desired_pitch = true;
+      player.smart_camera_data.processor_desired_pitch_controller = rotation.Pitch - 15;
+      player.smart_camera_data.processor_desired_pitch = rotation.Pitch - 15;
+      player.smart_camera_data.processor_pitch_strength =
+        player.smart_camera_data.settings.overall_speed
+        * player.smart_camera_data.combat_start_smoothing;
+    }
+    else if (player.smart_camera_data.pitch_correction_cursor > 0) {
+      player.smart_camera_data.processor_set_desired_pitch = true;
+      player.smart_camera_data.processor_desired_pitch_controller = rotation.Pitch;
+      player.smart_camera_data.processor_desired_pitch = MaxF(rotation.Pitch, -30);
+      player.smart_camera_data.processor_pitch_strength =
+        player.smart_camera_data.settings.overall_speed;
+    }
+  }
+
+  function SC_Combat_updateRoll() {
+    player.smart_camera_data.processor_desired_roll =
+      player.smart_camera_data.settings.camera_tilt_intensity
+      * AngleDistance(
+        player.smart_camera_data.camera_yaw,
+        rotation.Yaw
+      )
+      * 0.03;
+    player.smart_camera_data.processor_roll_strength =
+      player.smart_camera_data.settings.overall_speed;
+  }
+
+  function SC_Combat_updateOffset() {
+    player.smart_camera_data.processor_desired_offset = Vector(
+      // x axis: horizontal position, left to right
+      player.smart_camera_data.settings.camera_horizontal_position,
+      // y axis: horizontal position, front to back
+      ClampF(
+        4
+          - player.smart_camera_data.settings.camera_zoom
+          + target_data.offset_from_targets_in_back
+          + ((int)is_mean_position_too_high * -1),
+        -player.smart_camera_data.settings.camera_zoom_max,
+        player.smart_camera_data.settings.camera_zoom_max
+      ),
+      // z axis: vertical position, bottom to top
+      ClampF(
+        player.smart_camera_data.settings.camera_height
+          + ((int)is_mean_position_too_high * 0.2)
+          + target_data.lower_pitch_amount * 1.5 * player.smart_camera_data.pitch_correction_cursor,
+        -player.smart_camera_data.settings.camera_height_max,
+        player.smart_camera_data.settings.camera_height_max
+      )
+    );
+  }
 }
 
 state SC_Exploration in SC_processor {
+  var absolute_angle_distance: float;
+  var angle_distance: float;
+  var feet_distance: float;
+  var feet_offset: Vector;
+  var player_speed: float;
+  var player_velocity: Vector;
+  var position_offset: Vector;
+  var rotation: EulerAngles;
+  var rotation_tendency_curved: float;
+
   event OnEnterState(prevStateName: name) {
     player.smart_camera_data.processor_active_state = 'SC_Exploration';
 
     SC_Exploration_update();
   }
 
-  function SC_Exploration_update() {
-    var absolute_angle_distance: float;
-    var angle_distance: float;
+  latent function SC_Exploration_update() {
     var delta: float;
-    var feet_distance: float;
-    var feet_offset: Vector;
-    var player_speed: float;
-    var player_velocity: Vector;
-    var position_offset: Vector;
-    var rotation: EulerAngles;
-    var rotation_tendency_curved: float;
 
     while (true) {
       delta = frameDelta();
@@ -381,232 +402,257 @@ state SC_Exploration in SC_processor {
         continue;
       }
 
-      player.smart_camera_data.processor_camera_active = true;
-      player.smart_camera_data.processor_configure_camera = true;
-      player.smart_camera_data.processor_desired_position = thePlayer.GetWorldPosition();
-      player.smart_camera_data.processor_desired_distance = 3.5f;
-      player.smart_camera_data.processor_offset_strength = 1;
-      player.smart_camera_data.processor_set_desired_heading = true;
-      player.smart_camera_data.processor_set_desired_pitch = false;
-      player.smart_camera_data.processor_yaw_strength = 0;
-      player.smart_camera_data.processor_pitch_strength = 0;
-
-      rotation.Yaw = player.smart_camera_data.camera_yaw;
-      rotation.Pitch = player.smart_camera_data.camera_pitch;
-      rotation.Roll = player.smart_camera_data.camera_roll;
-
-      angle_distance = AngleDistance(
-        rotation.Yaw,
-        player.GetHeading()
-      );
-      absolute_angle_distance = AbsF(angle_distance);
-
-      feet_distance = 0;
-      feet_offset = Vector(0, 0, 0);
-
-      if (player.GetPlayerAction() == PEA_ExamineGround) {
-        SC_applyClueInteractionOffset(
-          rotation,
-          position_offset,
-          player
-        );
-      }
-
-      player_velocity = VecNormalize(
-        player.GetMovingAgentComponent().GetVelocity()
-      );
-      player_speed = player
-        .GetMovingAgentComponent()
-        .GetSpeed();
-
-      rotation = SC_getUpdatedRotationToLookAtTarget(
-        rotation,
-        player,
-        delta,
-        player_speed
-      );
-
-      player.smart_camera_data.exploration_start_smoothing = LerpF(
-        0.33 * delta,
-        player.smart_camera_data.exploration_start_smoothing,
-        1
-      );
-      player.smart_camera_data.combat_start_smoothing = 0;
-
-      player.smart_camera_data.combat_look_at_position.X = 0;
-      player.smart_camera_data.combat_look_at_position.Y = 0;
-
-      SC_updateCursor(
-        delta,
-        player.smart_camera_data.yaw_correction_cursor,
-        player_speed > 0
-      );
-
-      // two LERPs, one that increases it quickly if the player is moving, the other
-      // that LERPs the tendency towards zero.
-      //
-      // The value is in the [-1;1] range
-      player.smart_camera_data.exploration_rotation_tendency = ClampF(
-        0,
-        1,
-        LerpAngleF(
-          delta * player_speed * player_speed,
-          player.smart_camera_data.exploration_rotation_tendency,
-          absolute_angle_distance / 120
-        )
-      );
-      player.smart_camera_data.exploration_rotation_tendency = LerpAngleF(
-        delta * 25,
-        player.smart_camera_data.exploration_rotation_tendency,
-        0
-      );
-
-      rotation_tendency_curved = LogF(
-        AbsF(
-          player.smart_camera_data.exploration_rotation_tendency
-        ) + 2
-      )
-        * AbsF(
-          player.smart_camera_data.exploration_rotation_tendency
-        );
-
-      //#region pitch correction
-      if (player.smart_camera_data.settings.exploration_shake_intensity > 0) {
-        feet_offset = VecNormalize(
-          thePlayer.GetBoneWorldPositionByIndex(
-            player.smart_camera_data.player_bone_index_lfoot
-          )
-            - thePlayer.GetBoneWorldPositionByIndex(
-              player.smart_camera_data.player_bone_index_rfoot
-            )
-        );
-
-        feet_distance = VecDistance2D(
-          thePlayer.GetBoneWorldPositionByIndex(
-            player.smart_camera_data.player_bone_index_lfoot
-          ),
-          thePlayer.GetBoneWorldPositionByIndex(
-            player.smart_camera_data.player_bone_index_rfoot
-          )
-        );
-
-        // the cursor goes up faster than it goes down. Over time this cursor will
-        // store the highest distance then slowly go back to lower values and quickly
-        // back to higher ones.
-        player.smart_camera_data.feet_distance_cursor = LerpF(
-          delta * (1
-          // 1 if current value is < than cursor, 0 if greater
-            - (float)(feet_distance < player.smart_camera_data.feet_distance_cursor) * 0.7),
-          player.smart_camera_data.feet_distance_cursor,
-          feet_distance
-        );
-
-        player.smart_camera_data.processor_desired_pitch =
-          player.smart_camera_data.camera_pitch + (feet_distance / player.smart_camera_data.feet_distance_cursor - 0.84)
-          // * (player.smart_camera_data.feet_distance_cursor / feet_distance)
-            * 0.25 * player_speed * 2 * player.smart_camera_data.settings.exploration_shake_intensity;
-        player.smart_camera_data.processor_pitch_strength =
-          player.smart_camera_data.settings.overall_speed;
-      }
-      //#endregion pitch correction
-
-      //#region Yaw correction
-      // when the player turns around, moves the camera if the player heading is
-      // different than the camera heading. But only after a 90 degrees difference.
-      // Acts the same way as the Elden Ring camera.
-      if (
-        player_speed > 0 &&
-        player.smart_camera_data.settings.exploration_autocenter_enabled
-      ) {
-        // while the player is handling the right axis stick, the yaw correction is
-        // progressively disabled
-        if (theInput.GetActionValue(
-          'GI_AxisRightX'
-        ) + theInput.GetActionValue('GI_AxisRightY') != 0) {
-          player.smart_camera_data.yaw_correction_cursor = -2;
-        }
-
-        player.smart_camera_data.processor_desired_yaw = player.GetHeading();
-        player.smart_camera_data.processor_yaw_strength = player_speed
-          // * player_speed // squared value on purpose
-            * (1 + rotation_tendency_curved * 0.5)
-          // the value of the cursor also controls the strength of the correction,
-          // the cursor's value is also updated if the player is manually tweaking
-          // the camera.
-            * MaxF(
-            player.smart_camera_data.yaw_correction_cursor,
-            0
-          )
-          // a number that reaches zero once the angle distance reaches 120, this
-          // disables the autocenter the closer Geralt goes towards the camera.
-          // For example when you do a 180 degrees turn the camera should not auto
-          // center.
-          //
-          // the -0.15 adds a 10% dead angle where the camera doesn't move when in
-          // the center.
-            * MaxF(
-            absolute_angle_distance / 120 - 0.15,
-            0
-          )
-          // then the opposite, reaches 0 when the camera is at max angle
-            * MaxF(1 - absolute_angle_distance / 120 - 0.1, 0);
-      }
-      //#endregion Yaw correction
-
-      //#region roll correction
-      player.smart_camera_data.processor_desired_roll = 0;
-      player.smart_camera_data.processor_roll_strength =
-        player.smart_camera_data.settings.overall_speed;
-      //#endregion roll correction
-
-      // the value is lerped as it can quickly change when the player walks towards
-      // the camera and goes from left to right.
-      if (player.smart_camera_data.settings.exploration_autocenter_enabled) {
-        player.smart_camera_data.exploration_local_x_offset = LerpF(
-          delta,
-          player.smart_camera_data.exploration_local_x_offset,
-          // x axis: horizontal position, left to right
-          // the values were originally designed for a 2560 ultrawide,
-          // going down to 75% brings it to a 1920 regular screen.
-          // Multiplying it again by 1.33 will bring it back to regular values
-          0.75
-            * ClampF(angle_distance, -60, 60)
-            * (1 - 180 / (absolute_angle_distance + 0.001))
-            * 0.125
-            * MinF(player_speed, 3.0)
-            * AbsF(
-            player.smart_camera_data.exploration_rotation_tendency
-          )
-            * 0.5
-        );
-
-        player.smart_camera_data.exploration_local_y_offset = LerpF(
-          delta,
-          player.smart_camera_data.exploration_local_y_offset,
-          // y axis: horizontal position, front to back
-          absolute_angle_distance * -0.005 * player_speed
-        );
-      }
-
-      player.smart_camera_data.processor_desired_offset = Vector(
-        // x axis: horizontal position, left to right
-        player.smart_camera_data.exploration_local_x_offset
-          * player.smart_camera_data.settings.exploration_offset_intensity,
-        // y axis: horizontal position, front to back
-        player.smart_camera_data.exploration_local_y_offset
-        // cannot go higher than 1, otherwise the camera goes way too far
-          * MinF(
-          1.0,
-          player.smart_camera_data.settings.exploration_offset_intensity
-        ),
-        // z axis: vertical position, bottom to top
-        feet_offset.Y
-          * (feet_distance / player.smart_camera_data.feet_distance_cursor - 0.84)
-          * 0.025
-          * player_speed
-      );
+      SC_Exploration_beginFrame();
+      SC_Exploration_updateRotation();
+      SC_Exploration_updateInteraction(delta);
+      SC_Exploration_updateSmoothing(delta);
+      SC_Exploration_updateTendency(delta);
+      SC_Exploration_updateShake(delta);
+      SC_Exploration_updateYaw();
+      SC_Exploration_updateRoll();
+      SC_Exploration_updateLocalOffsets(delta);
+      SC_Exploration_updateDesiredOffset();
 
       SleepOneFrame();
     }
+  }
+
+  function SC_Exploration_beginFrame() {
+    player.smart_camera_data.processor_camera_active = true;
+    player.smart_camera_data.processor_configure_camera = true;
+    player.smart_camera_data.processor_desired_position = thePlayer.GetWorldPosition();
+    player.smart_camera_data.processor_desired_distance = 3.5f;
+    player.smart_camera_data.processor_offset_strength = 1;
+    player.smart_camera_data.processor_set_desired_heading = true;
+    player.smart_camera_data.processor_set_desired_pitch = false;
+    player.smart_camera_data.processor_yaw_strength = 0;
+    player.smart_camera_data.processor_pitch_strength = 0;
+
+    player.smart_camera_data.combat_look_at_position.X = 0;
+    player.smart_camera_data.combat_look_at_position.Y = 0;
+
+    feet_distance = 0;
+    feet_offset = Vector(0, 0, 0);
+  }
+
+  function SC_Exploration_updateRotation() {
+    rotation.Yaw = player.smart_camera_data.camera_yaw;
+    rotation.Pitch = player.smart_camera_data.camera_pitch;
+    rotation.Roll = player.smart_camera_data.camera_roll;
+
+    angle_distance = AngleDistance(
+      rotation.Yaw,
+      player.GetHeading()
+    );
+    absolute_angle_distance = AbsF(angle_distance);
+  }
+
+  function SC_Exploration_updateInteraction(delta: float) {
+    if (player.GetPlayerAction() == PEA_ExamineGround) {
+      SC_applyClueInteractionOffset(
+        rotation,
+        position_offset,
+        player
+      );
+    }
+
+    player_velocity = VecNormalize(
+      player.GetMovingAgentComponent().GetVelocity()
+    );
+    player_speed = player
+      .GetMovingAgentComponent()
+      .GetSpeed();
+
+    rotation = SC_getUpdatedRotationToLookAtTarget(
+      rotation,
+      player,
+      delta,
+      player_speed
+    );
+  }
+
+  function SC_Exploration_updateSmoothing(delta: float) {
+    player.smart_camera_data.exploration_start_smoothing = LerpF(
+      0.33 * delta,
+      player.smart_camera_data.exploration_start_smoothing,
+      1
+    );
+    player.smart_camera_data.combat_start_smoothing = 0;
+  }
+
+  function SC_Exploration_updateTendency(delta: float) {
+    SC_updateCursor(
+      delta,
+      player.smart_camera_data.yaw_correction_cursor,
+      player_speed > 0
+    );
+
+    // two LERPs, one that increases it quickly if the player is moving, the other
+    // that LERPs the tendency towards zero.
+    //
+    // The value is in the [-1;1] range
+    player.smart_camera_data.exploration_rotation_tendency = ClampF(
+      0,
+      1,
+      LerpAngleF(
+        delta * player_speed * player_speed,
+        player.smart_camera_data.exploration_rotation_tendency,
+        absolute_angle_distance / 120
+      )
+    );
+    player.smart_camera_data.exploration_rotation_tendency = LerpAngleF(
+      delta * 25,
+      player.smart_camera_data.exploration_rotation_tendency,
+      0
+    );
+
+    rotation_tendency_curved = LogF(
+      AbsF(
+        player.smart_camera_data.exploration_rotation_tendency
+      ) + 2
+    )
+      * AbsF(
+        player.smart_camera_data.exploration_rotation_tendency
+      );
+  }
+
+  function SC_Exploration_updateShake(delta: float) {
+    if (player.smart_camera_data.settings.exploration_shake_intensity > 0) {
+      feet_offset = VecNormalize(
+        thePlayer.GetBoneWorldPositionByIndex(
+          player.smart_camera_data.player_bone_index_lfoot
+        )
+          - thePlayer.GetBoneWorldPositionByIndex(
+            player.smart_camera_data.player_bone_index_rfoot
+          )
+      );
+
+      feet_distance = VecDistance2D(
+        thePlayer.GetBoneWorldPositionByIndex(
+          player.smart_camera_data.player_bone_index_lfoot
+        ),
+        thePlayer.GetBoneWorldPositionByIndex(
+          player.smart_camera_data.player_bone_index_rfoot
+        )
+      );
+
+      // the cursor goes up faster than it goes down. Over time this cursor will
+      // store the highest distance then slowly go back to lower values and quickly
+      // back to higher ones.
+      player.smart_camera_data.feet_distance_cursor = LerpF(
+        delta * (1
+        // 1 if current value is < than cursor, 0 if greater
+          - (float)(feet_distance < player.smart_camera_data.feet_distance_cursor) * 0.7),
+        player.smart_camera_data.feet_distance_cursor,
+        feet_distance
+      );
+
+      player.smart_camera_data.processor_desired_pitch =
+        player.smart_camera_data.camera_pitch + (feet_distance / player.smart_camera_data.feet_distance_cursor - 0.84)
+        // * (player.smart_camera_data.feet_distance_cursor / feet_distance)
+          * 0.25 * player_speed * 2 * player.smart_camera_data.settings.exploration_shake_intensity;
+      player.smart_camera_data.processor_pitch_strength =
+        player.smart_camera_data.settings.overall_speed;
+    }
+  }
+
+  function SC_Exploration_updateYaw() {
+    // when the player turns around, moves the camera if the player heading is
+    // different than the camera heading. But only after a 90 degrees difference.
+    // Acts the same way as the Elden Ring camera.
+    if (
+      player_speed > 0 &&
+      player.smart_camera_data.settings.exploration_autocenter_enabled
+    ) {
+      // while the player is handling the right axis stick, the yaw correction is
+      // progressively disabled
+      if (theInput.GetActionValue(
+        'GI_AxisRightX'
+      ) + theInput.GetActionValue('GI_AxisRightY') != 0) {
+        player.smart_camera_data.yaw_correction_cursor = -2;
+      }
+
+      player.smart_camera_data.processor_desired_yaw = player.GetHeading();
+      player.smart_camera_data.processor_yaw_strength = player_speed
+        // * player_speed // squared value on purpose
+          * (1 + rotation_tendency_curved * 0.5)
+        // the value of the cursor also controls the strength of the correction,
+        // the cursor's value is also updated if the player is manually tweaking
+        // the camera.
+          * MaxF(
+          player.smart_camera_data.yaw_correction_cursor,
+          0
+        )
+        // a number that reaches zero once the angle distance reaches 120, this
+        // disables the autocenter the closer Geralt goes towards the camera.
+        // For example when you do a 180 degrees turn the camera should not auto
+        // center.
+        //
+        // the -0.15 adds a 10% dead angle where the camera doesn't move when in
+        // the center.
+          * MaxF(
+          absolute_angle_distance / 120 - 0.15,
+          0
+        )
+        // then the opposite, reaches 0 when the camera is at max angle
+          * MaxF(1 - absolute_angle_distance / 120 - 0.1, 0);
+    }
+  }
+
+  function SC_Exploration_updateRoll() {
+    player.smart_camera_data.processor_desired_roll = 0;
+    player.smart_camera_data.processor_roll_strength =
+      player.smart_camera_data.settings.overall_speed;
+  }
+
+  function SC_Exploration_updateLocalOffsets(delta: float) {
+    // the value is lerped as it can quickly change when the player walks towards
+    // the camera and goes from left to right.
+    if (player.smart_camera_data.settings.exploration_autocenter_enabled) {
+      player.smart_camera_data.exploration_local_x_offset = LerpF(
+        delta,
+        player.smart_camera_data.exploration_local_x_offset,
+        // x axis: horizontal position, left to right
+        // the values were originally designed for a 2560 ultrawide,
+        // going down to 75% brings it to a 1920 regular screen.
+        // Multiplying it again by 1.33 will bring it back to regular values
+        0.75
+          * ClampF(angle_distance, -60, 60)
+          * (1 - 180 / (absolute_angle_distance + 0.001))
+          * 0.125
+          * MinF(player_speed, 3.0)
+          * AbsF(
+          player.smart_camera_data.exploration_rotation_tendency
+        )
+          * 0.5
+      );
+
+      player.smart_camera_data.exploration_local_y_offset = LerpF(
+        delta,
+        player.smart_camera_data.exploration_local_y_offset,
+        // y axis: horizontal position, front to back
+        absolute_angle_distance * -0.005 * player_speed
+      );
+    }
+  }
+
+  function SC_Exploration_updateDesiredOffset() {
+    player.smart_camera_data.processor_desired_offset = Vector(
+      // x axis: horizontal position, left to right
+      player.smart_camera_data.exploration_local_x_offset
+        * player.smart_camera_data.settings.exploration_offset_intensity,
+      // y axis: horizontal position, front to back
+      player.smart_camera_data.exploration_local_y_offset
+      // cannot go higher than 1, otherwise the camera goes way too far
+        * MinF(
+        1.0,
+        player.smart_camera_data.settings.exploration_offset_intensity
+      ),
+      // z axis: vertical position, bottom to top
+      feet_offset.Y
+        * (feet_distance / player.smart_camera_data.feet_distance_cursor - 0.84)
+        * 0.025
+        * player_speed
+    );
   }
 }

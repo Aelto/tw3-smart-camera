@@ -4,6 +4,13 @@
  * current state and apply the desired values computed by this state.
  */
 state SC_Horse in SC_processor {
+  var absolute_angle_distance: float;
+  var angle_distance: float;
+  var horse: W3HorseComponent;
+  var horse_speed: float;
+  var horse_zoom_offset: float;
+  var pelvis_torso_angle: EulerAngles;
+
   event OnEnterState(prevStateName: name) {
     player.smart_camera_data.processor_active_state = 'SC_Horse';
 
@@ -20,14 +27,8 @@ state SC_Horse in SC_processor {
     player.smart_camera_data.processor_reset_roll = true;
   }
 
-  function SC_Horse_update() {
-    var absolute_angle_distance: float;
-    var angle_distance: float;
+  latent function SC_Horse_update() {
     var delta: float;
-    var horse: W3HorseComponent;
-    var horse_speed: float;
-    var horse_zoom_offset: float;
-    var pelvis_torso_angle: EulerAngles;
 
     while (true) {
       delta = frameDelta();
@@ -43,150 +44,166 @@ state SC_Horse in SC_processor {
         continue;
       }
 
-      player.smart_camera_data.processor_camera_active = true;
-      player.smart_camera_data.processor_configure_camera = false;
-      player.smart_camera_data.processor_set_desired_heading = false;
-      player.smart_camera_data.processor_set_desired_pitch = false;
-      player.smart_camera_data.processor_yaw_strength = 0;
-      player.smart_camera_data.processor_pitch_strength = 0;
-      player.smart_camera_data.processor_roll_strength = 0;
-      player.smart_camera_data.processor_offset_strength = 1;
-
-      player.smart_camera_data.time_before_bone_fetch -= delta;
-      if (
-        player.smart_camera_data.time_before_bone_fetch <= 0 ||
-        player.smart_camera_data.horse_bone_index_pelvis <= -999
-      ) {
-        player.smart_camera_data.time_before_bone_fetch = 10;
-
-        if (!player.smart_camera_data.settings_fetched) {
-          player.smart_camera_data.settings_fetched = true;
-          SC_reloadSettings(player.smart_camera_data.settings);
-        }
-
-        player.smart_camera_data.horse_bone_index_torso = horse
-          .GetEntity()
-          .GetBoneIndex('head');
-        player.smart_camera_data.horse_bone_index_pelvis = horse
-          .GetEntity()
-          .GetBoneIndex('pelvis');
-      }
-
-      player.smart_camera_data.camera_disable_cursor = SC_updateCursor(
-        delta * 0.5,
-        player.smart_camera_data.camera_disable_cursor,
-        player.IsInCombat()
-      );
-
-      horse_speed = horse.InternalGetSpeed();
-      angle_distance = AngleDistance(
-        player.smart_camera_data.camera_yaw,
-        horse.GetHeading()
-      );
-      absolute_angle_distance = AbsF(angle_distance);
-
-      if (angle_distance * angle_distance < (4 + horse_speed) * (4 + horse_speed)) {
-        player.smart_camera_data.horse_auto_center_enabled = true;
-        // crashes the game, but it's supposed to solve the off camera when loading
-        // while on horse back.
-        // theGame.ActivateHorseCamera(true, 0.f, true);
-      }
-      else if (!theInput.LastUsedGamepad()) {
-        player.smart_camera_data.horse_auto_center_enabled = false;
-      }
-
-      if (theInput.GetActionValue('GI_AxisRightX') != 0) {
-        player.smart_camera_data.horse_auto_center_enabled = false;
-      }
-
-      //#region pitch correction
-      if (
-        player.smart_camera_data.camera_disable_cursor < 0 &&
-        horse_speed > 0 &&
-        player.smart_camera_data.horse_auto_center_enabled &&
-        player.smart_camera_data.horse_bone_index_pelvis > 0
-      ) {
-        pelvis_torso_angle = VecToRotation(
-          horse
-            .GetEntity()
-            .GetBoneWorldPositionByIndex(
-              player.smart_camera_data.horse_bone_index_pelvis
-            )
-            - horse
-              .GetEntity()
-              .GetBoneWorldPositionByIndex(
-                player.smart_camera_data.horse_bone_index_torso
-              )
-        );
-
-        player.smart_camera_data.processor_desired_pitch = pelvis_torso_angle.Pitch - 15;
-        player.smart_camera_data.processor_pitch_strength =
-          2.0
-          * player.smart_camera_data.settings.overall_speed / (MaxF(
-            horse_speed,
-            3
-          ) + 0.01);
-      }
-      //#endregion pitch correction
-
-      //#region yaw correction
-      if (
-        player.smart_camera_data.camera_disable_cursor < 0 &&
-        horse_speed > 0 &&
-        player.smart_camera_data.horse_auto_center_enabled
-      ) {
-        player.smart_camera_data.processor_desired_yaw = horse.GetHeading();
-        player.smart_camera_data.processor_yaw_strength =
-          player.smart_camera_data.settings.overall_speed
-          * horse_speed * 0.5
-          * absolute_angle_distance * 0.03
-          * player.smart_camera_data.settings.horse_autocenter_speed;
-        player.smart_camera_data.processor_set_desired_heading = true;
-      }
-      //#endregion yaw correction
-
-      //#region roll correction
-      if (
-        horse_speed > 0 &&
-        player.smart_camera_data.horse_auto_center_enabled
-      ) {
-        player.smart_camera_data.processor_desired_roll =
-          player.smart_camera_data.settings.camera_tilt_intensity
-          * angle_distance
-          * 0.06;
-        player.smart_camera_data.processor_roll_strength =
-          player.smart_camera_data.settings.overall_speed;
-      }
-      //#endregion roll correction
-
-      //#region zoom correction
-
-      // an offset users can set from the menus, the default value is 1, below
-      // 1 and the camera gets closer, higher than 1 and its goes further away
-      horse_zoom_offset = (-1 * player.smart_camera_data.settings.horse_camera_zoom)
-      // the + makes the camera go closer to the horse during angles
-        + MinF(
-        absolute_angle_distance,
-        90
-      ) * horse_speed * 0.004 * (float)player.smart_camera_data.horse_auto_center_enabled * player.smart_camera_data.settings.horse_camera_zoom;
-
-      player.smart_camera_data.processor_desired_distance = horse_zoom_offset + 1.5;
-      player.smart_camera_data.processor_desired_position = horse
-        .GetEntity()
-        .GetWorldPosition();
-      player.smart_camera_data.processor_desired_offset = Vector(
-        // x axis: horizontal position, left to right
-        // we place the camera based on the horse's head position.
-        0,
-        // y axis: horizontal position, front to back
-        horse_zoom_offset,
-        // z axis: vertical position, bottom to top
-        0
-      );
-      //#endregion zoom correction
+      SC_Horse_beginFrame();
+      SC_Horse_updateBones(delta);
+      SC_Horse_updateCursors(delta);
+      SC_Horse_updateAutoCenter();
+      SC_Horse_updatePitch();
+      SC_Horse_updateYaw();
+      SC_Horse_updateRoll();
+      SC_Horse_updateZoom();
 
       SleepOneFrame();
     }
+  }
+
+  function SC_Horse_beginFrame() {
+    player.smart_camera_data.processor_camera_active = true;
+    player.smart_camera_data.processor_configure_camera = false;
+    player.smart_camera_data.processor_set_desired_heading = false;
+    player.smart_camera_data.processor_set_desired_pitch = false;
+    player.smart_camera_data.processor_yaw_strength = 0;
+    player.smart_camera_data.processor_pitch_strength = 0;
+    player.smart_camera_data.processor_roll_strength = 0;
+    player.smart_camera_data.processor_offset_strength = 1;
+  }
+
+  function SC_Horse_updateBones(delta: float) {
+    player.smart_camera_data.time_before_bone_fetch -= delta;
+    if (
+      player.smart_camera_data.time_before_bone_fetch <= 0 ||
+      player.smart_camera_data.horse_bone_index_pelvis <= -999
+    ) {
+      player.smart_camera_data.time_before_bone_fetch = 10;
+
+      if (!player.smart_camera_data.settings_fetched) {
+        player.smart_camera_data.settings_fetched = true;
+        SC_reloadSettings(player.smart_camera_data.settings);
+      }
+
+      player.smart_camera_data.horse_bone_index_torso = horse
+        .GetEntity()
+        .GetBoneIndex('head');
+      player.smart_camera_data.horse_bone_index_pelvis = horse
+        .GetEntity()
+        .GetBoneIndex('pelvis');
+    }
+  }
+
+  function SC_Horse_updateCursors(delta: float) {
+    player.smart_camera_data.camera_disable_cursor = SC_updateCursor(
+      delta * 0.5,
+      player.smart_camera_data.camera_disable_cursor,
+      player.IsInCombat()
+    );
+  }
+
+  function SC_Horse_updateAutoCenter() {
+    horse_speed = horse.InternalGetSpeed();
+    angle_distance = AngleDistance(
+      player.smart_camera_data.camera_yaw,
+      horse.GetHeading()
+    );
+    absolute_angle_distance = AbsF(angle_distance);
+
+    if (angle_distance * angle_distance < (4 + horse_speed) * (4 + horse_speed)) {
+      player.smart_camera_data.horse_auto_center_enabled = true;
+      // crashes the game, but it's supposed to solve the off camera when loading
+      // while on horse back.
+      // theGame.ActivateHorseCamera(true, 0.f, true);
+    }
+    else if (!theInput.LastUsedGamepad()) {
+      player.smart_camera_data.horse_auto_center_enabled = false;
+    }
+
+    if (theInput.GetActionValue('GI_AxisRightX') != 0) {
+      player.smart_camera_data.horse_auto_center_enabled = false;
+    }
+  }
+
+  function SC_Horse_updatePitch() {
+    if (
+      player.smart_camera_data.camera_disable_cursor < 0 &&
+      horse_speed > 0 &&
+      player.smart_camera_data.horse_auto_center_enabled &&
+      player.smart_camera_data.horse_bone_index_pelvis > 0
+    ) {
+      pelvis_torso_angle = VecToRotation(
+        horse
+          .GetEntity()
+          .GetBoneWorldPositionByIndex(
+            player.smart_camera_data.horse_bone_index_pelvis
+          )
+          - horse
+            .GetEntity()
+            .GetBoneWorldPositionByIndex(
+              player.smart_camera_data.horse_bone_index_torso
+            )
+      );
+
+      player.smart_camera_data.processor_desired_pitch = pelvis_torso_angle.Pitch - 15;
+      player.smart_camera_data.processor_pitch_strength =
+        2.0
+        * player.smart_camera_data.settings.overall_speed / (MaxF(
+          horse_speed,
+          3
+        ) + 0.01);
+    }
+  }
+
+  function SC_Horse_updateYaw() {
+    if (
+      player.smart_camera_data.camera_disable_cursor < 0 &&
+      horse_speed > 0 &&
+      player.smart_camera_data.horse_auto_center_enabled
+    ) {
+      player.smart_camera_data.processor_desired_yaw = horse.GetHeading();
+      player.smart_camera_data.processor_yaw_strength =
+        player.smart_camera_data.settings.overall_speed
+        * horse_speed * 0.5
+        * absolute_angle_distance * 0.03
+        * player.smart_camera_data.settings.horse_autocenter_speed;
+      player.smart_camera_data.processor_set_desired_heading = true;
+    }
+  }
+
+  function SC_Horse_updateRoll() {
+    if (
+      horse_speed > 0 &&
+      player.smart_camera_data.horse_auto_center_enabled
+    ) {
+      player.smart_camera_data.processor_desired_roll =
+        player.smart_camera_data.settings.camera_tilt_intensity
+        * angle_distance
+        * 0.06;
+      player.smart_camera_data.processor_roll_strength =
+        player.smart_camera_data.settings.overall_speed;
+    }
+  }
+
+  function SC_Horse_updateZoom() {
+    // an offset users can set from the menus, the default value is 1, below
+    // 1 and the camera gets closer, higher than 1 and its goes further away
+    horse_zoom_offset = (-1 * player.smart_camera_data.settings.horse_camera_zoom)
+    // the + makes the camera go closer to the horse during angles
+      + MinF(
+      absolute_angle_distance,
+      90
+    ) * horse_speed * 0.004 * (float)player.smart_camera_data.horse_auto_center_enabled * player.smart_camera_data.settings.horse_camera_zoom;
+
+    player.smart_camera_data.processor_desired_distance = horse_zoom_offset + 1.5;
+    player.smart_camera_data.processor_desired_position = horse
+      .GetEntity()
+      .GetWorldPosition();
+    player.smart_camera_data.processor_desired_offset = Vector(
+      // x axis: horizontal position, left to right
+      // we place the camera based on the horse's head position.
+      0,
+      // y axis: horizontal position, front to back
+      horse_zoom_offset,
+      // z axis: vertical position, bottom to top
+      0
+    );
   }
 }
 
