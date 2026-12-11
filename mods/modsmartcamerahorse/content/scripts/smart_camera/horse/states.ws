@@ -4,13 +4,6 @@
  * current state and apply the desired values computed by this state.
  */
 state SC_Horse in SC_processor {
-  var absolute_angle_distance: float;
-  var angle_distance: float;
-  var horse: W3HorseComponent;
-  var horse_speed: float;
-  var horse_zoom_offset: float;
-  var pelvis_torso_angle: EulerAngles;
-
   event OnEnterState(prevStateName: name) {
     player.smart_camera_data.processor_active_state = 'SC_Horse';
 
@@ -28,7 +21,11 @@ state SC_Horse in SC_processor {
   }
 
   latent function SC_Horse_update() {
+    var absolute_angle_distance: float;
+    var angle_distance: float;
     var delta: float;
+    var horse: W3HorseComponent;
+    var horse_speed: float;
 
     while (true) {
       delta = frameDelta();
@@ -45,13 +42,13 @@ state SC_Horse in SC_processor {
       }
 
       SC_Horse_beginFrame();
-      SC_Horse_updateBones(delta);
+      SC_Horse_updateBones(delta, horse);
       SC_Horse_updateCursors(delta);
-      SC_Horse_updateAutoCenter();
-      SC_Horse_updatePitch();
-      SC_Horse_updateYaw();
-      SC_Horse_updateRoll();
-      SC_Horse_updateZoom();
+      SC_Horse_updateAutoCenter(horse, horse_speed, angle_distance, absolute_angle_distance);
+      SC_Horse_updatePitch(horse, horse_speed);
+      SC_Horse_updateYaw(horse, horse_speed, absolute_angle_distance);
+      SC_Horse_updateRoll(horse_speed, angle_distance);
+      SC_Horse_updateZoom(horse, horse_speed, absolute_angle_distance);
 
       SleepOneFrame();
     }
@@ -68,7 +65,7 @@ state SC_Horse in SC_processor {
     player.smart_camera_data.processor_offset_strength = 1;
   }
 
-  function SC_Horse_updateBones(delta: float) {
+  function SC_Horse_updateBones(delta: float, horse: W3HorseComponent) {
     player.smart_camera_data.time_before_bone_fetch -= delta;
     if (
       player.smart_camera_data.time_before_bone_fetch <= 0 ||
@@ -98,7 +95,12 @@ state SC_Horse in SC_processor {
     );
   }
 
-  function SC_Horse_updateAutoCenter() {
+  function SC_Horse_updateAutoCenter(
+    horse: W3HorseComponent,
+    out horse_speed: float,
+    out angle_distance: float,
+    out absolute_angle_distance: float
+  ) {
     horse_speed = horse.InternalGetSpeed();
     angle_distance = AngleDistance(
       player.smart_camera_data.camera_yaw,
@@ -121,7 +123,9 @@ state SC_Horse in SC_processor {
     }
   }
 
-  function SC_Horse_updatePitch() {
+  function SC_Horse_updatePitch(horse: W3HorseComponent, horse_speed: float) {
+    var pelvis_torso_angle: EulerAngles;
+
     if (
       player.smart_camera_data.camera_disable_cursor < 0 &&
       horse_speed > 0 &&
@@ -151,7 +155,11 @@ state SC_Horse in SC_processor {
     }
   }
 
-  function SC_Horse_updateYaw() {
+  function SC_Horse_updateYaw(
+    horse: W3HorseComponent,
+    horse_speed: float,
+    absolute_angle_distance: float
+  ) {
     if (
       player.smart_camera_data.camera_disable_cursor < 0 &&
       horse_speed > 0 &&
@@ -167,7 +175,7 @@ state SC_Horse in SC_processor {
     }
   }
 
-  function SC_Horse_updateRoll() {
+  function SC_Horse_updateRoll(horse_speed: float, angle_distance: float) {
     if (
       horse_speed > 0 &&
       player.smart_camera_data.horse_auto_center_enabled
@@ -181,7 +189,13 @@ state SC_Horse in SC_processor {
     }
   }
 
-  function SC_Horse_updateZoom() {
+  function SC_Horse_updateZoom(
+    horse: W3HorseComponent,
+    horse_speed: float,
+    absolute_angle_distance: float
+  ) {
+    var horse_zoom_offset: float;
+
     // an offset users can set from the menus, the default value is 1, below
     // 1 and the camera gets closer, higher than 1 and its goes further away
     horse_zoom_offset = (-1 * player.smart_camera_data.settings.horse_camera_zoom)

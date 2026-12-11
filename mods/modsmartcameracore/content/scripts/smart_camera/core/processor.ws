@@ -149,10 +149,6 @@ state SC_Default in SC_processor {
 }
 
 state SC_Combat in SC_processor {
-  var is_mean_position_too_high: bool;
-  var rotation: EulerAngles;
-  var target_data: SC_CombatTargetData;
-
   event OnEnterState(prevStateName: name) {
     player.smart_camera_data.processor_active_state = 'SC_Combat';
 
@@ -161,6 +157,9 @@ state SC_Combat in SC_processor {
 
   latent function SC_Combat_update() {
     var delta: float;
+    var is_mean_position_too_high: bool;
+    var rotation: EulerAngles;
+    var target_data: SC_CombatTargetData;
 
     while (true) {
       delta = frameDelta();
@@ -172,12 +171,12 @@ state SC_Combat in SC_processor {
 
       SC_Combat_beginFrame();
       SC_Combat_updateSmoothing(delta);
-      SC_Combat_updateTargetData(delta);
+      SC_Combat_updateTargetData(delta, target_data, is_mean_position_too_high, rotation);
       SC_Combat_updateCursors(delta);
-      SC_Combat_updateYaw();
-      SC_Combat_updatePitch();
-      SC_Combat_updateRoll();
-      SC_Combat_updateOffset();
+      SC_Combat_updateYaw(target_data, rotation);
+      SC_Combat_updatePitch(rotation);
+      SC_Combat_updateRoll(rotation);
+      SC_Combat_updateOffset(target_data, is_mean_position_too_high);
 
       SleepOneFrame();
     }
@@ -207,7 +206,12 @@ state SC_Combat in SC_processor {
     );
   }
 
-  function SC_Combat_updateTargetData(delta: float) {
+  function SC_Combat_updateTargetData(
+    delta: float,
+    out target_data: SC_CombatTargetData,
+    out is_mean_position_too_high: bool,
+    out rotation: EulerAngles
+  ) {
     var player_position: Vector;
 
     player_position = player.GetWorldPosition();
@@ -286,7 +290,10 @@ state SC_Combat in SC_processor {
     }
   }
 
-  function SC_Combat_updateYaw() {
+  function SC_Combat_updateYaw(
+    target_data: SC_CombatTargetData,
+    rotation: EulerAngles
+  ) {
     if (player.smart_camera_data.camera_disable_cursor >= 0) {
       return;
     }
@@ -311,7 +318,7 @@ state SC_Combat in SC_processor {
     }
   }
 
-  function SC_Combat_updatePitch() {
+  function SC_Combat_updatePitch(rotation: EulerAngles) {
     // some pitch correction if the mean position is too high compared to the
     // player, which means the target is probably off camera.
     if (thePlayer.IsCameraLockedToTarget()) {
@@ -331,7 +338,7 @@ state SC_Combat in SC_processor {
     }
   }
 
-  function SC_Combat_updateRoll() {
+  function SC_Combat_updateRoll(rotation: EulerAngles) {
     player.smart_camera_data.processor_desired_roll =
       player.smart_camera_data.settings.camera_tilt_intensity
       * AngleDistance(
@@ -343,7 +350,10 @@ state SC_Combat in SC_processor {
       player.smart_camera_data.settings.overall_speed;
   }
 
-  function SC_Combat_updateOffset() {
+  function SC_Combat_updateOffset(
+    target_data: SC_CombatTargetData,
+    is_mean_position_too_high: bool
+  ) {
     player.smart_camera_data.processor_desired_offset = Vector(
       // x axis: horizontal position, left to right
       player.smart_camera_data.settings.camera_horizontal_position,
@@ -369,16 +379,6 @@ state SC_Combat in SC_processor {
 }
 
 state SC_Exploration in SC_processor {
-  var absolute_angle_distance: float;
-  var angle_distance: float;
-  var feet_distance: float;
-  var feet_offset: Vector;
-  var player_speed: float;
-  var player_velocity: Vector;
-  var position_offset: Vector;
-  var rotation: EulerAngles;
-  var rotation_tendency_curved: float;
-
   event OnEnterState(prevStateName: name) {
     player.smart_camera_data.processor_active_state = 'SC_Exploration';
 
@@ -386,7 +386,14 @@ state SC_Exploration in SC_processor {
   }
 
   latent function SC_Exploration_update() {
+    var absolute_angle_distance: float;
+    var angle_distance: float;
     var delta: float;
+    var feet_distance: float;
+    var feet_offset: Vector;
+    var player_speed: float;
+    var rotation: EulerAngles;
+    var rotation_tendency_curved: float;
 
     while (true) {
       delta = frameDelta();
@@ -403,15 +410,29 @@ state SC_Exploration in SC_processor {
       }
 
       SC_Exploration_beginFrame();
-      SC_Exploration_updateRotation();
-      SC_Exploration_updateInteraction(delta);
+
+      feet_distance = 0;
+      feet_offset = Vector(0, 0, 0);
+
+      SC_Exploration_updateRotation(rotation, angle_distance, absolute_angle_distance);
+      SC_Exploration_updateInteraction(delta, rotation, player_speed);
       SC_Exploration_updateSmoothing(delta);
-      SC_Exploration_updateTendency(delta);
-      SC_Exploration_updateShake(delta);
-      SC_Exploration_updateYaw();
+      SC_Exploration_updateTendency(
+        delta,
+        player_speed,
+        absolute_angle_distance,
+        rotation_tendency_curved
+      );
+      SC_Exploration_updateShake(delta, player_speed, feet_distance, feet_offset);
+      SC_Exploration_updateYaw(player_speed, absolute_angle_distance, rotation_tendency_curved);
       SC_Exploration_updateRoll();
-      SC_Exploration_updateLocalOffsets(delta);
-      SC_Exploration_updateDesiredOffset();
+      SC_Exploration_updateLocalOffsets(
+        delta,
+        angle_distance,
+        absolute_angle_distance,
+        player_speed
+      );
+      SC_Exploration_updateDesiredOffset(feet_offset, feet_distance, player_speed);
 
       SleepOneFrame();
     }
@@ -430,12 +451,13 @@ state SC_Exploration in SC_processor {
 
     player.smart_camera_data.combat_look_at_position.X = 0;
     player.smart_camera_data.combat_look_at_position.Y = 0;
-
-    feet_distance = 0;
-    feet_offset = Vector(0, 0, 0);
   }
 
-  function SC_Exploration_updateRotation() {
+  function SC_Exploration_updateRotation(
+    out rotation: EulerAngles,
+    out angle_distance: float,
+    out absolute_angle_distance: float
+  ) {
     rotation.Yaw = player.smart_camera_data.camera_yaw;
     rotation.Pitch = player.smart_camera_data.camera_pitch;
     rotation.Roll = player.smart_camera_data.camera_roll;
@@ -447,7 +469,14 @@ state SC_Exploration in SC_processor {
     absolute_angle_distance = AbsF(angle_distance);
   }
 
-  function SC_Exploration_updateInteraction(delta: float) {
+  function SC_Exploration_updateInteraction(
+    delta: float,
+    out rotation: EulerAngles,
+    out player_speed: float
+  ) {
+    var player_velocity: Vector;
+    var position_offset: Vector;
+
     if (player.GetPlayerAction() == PEA_ExamineGround) {
       SC_applyClueInteractionOffset(
         rotation,
@@ -480,7 +509,12 @@ state SC_Exploration in SC_processor {
     player.smart_camera_data.combat_start_smoothing = 0;
   }
 
-  function SC_Exploration_updateTendency(delta: float) {
+  function SC_Exploration_updateTendency(
+    delta: float,
+    player_speed: float,
+    absolute_angle_distance: float,
+    out rotation_tendency_curved: float
+  ) {
     SC_updateCursor(
       delta,
       player.smart_camera_data.yaw_correction_cursor,
@@ -516,7 +550,12 @@ state SC_Exploration in SC_processor {
       );
   }
 
-  function SC_Exploration_updateShake(delta: float) {
+  function SC_Exploration_updateShake(
+    delta: float,
+    player_speed: float,
+    out feet_distance: float,
+    out feet_offset: Vector
+  ) {
     if (player.smart_camera_data.settings.exploration_shake_intensity > 0) {
       feet_offset = VecNormalize(
         thePlayer.GetBoneWorldPositionByIndex(
@@ -556,7 +595,11 @@ state SC_Exploration in SC_processor {
     }
   }
 
-  function SC_Exploration_updateYaw() {
+  function SC_Exploration_updateYaw(
+    player_speed: float,
+    absolute_angle_distance: float,
+    rotation_tendency_curved: float
+  ) {
     // when the player turns around, moves the camera if the player heading is
     // different than the camera heading. But only after a 90 degrees difference.
     // Acts the same way as the Elden Ring camera.
@@ -605,7 +648,12 @@ state SC_Exploration in SC_processor {
       player.smart_camera_data.settings.overall_speed;
   }
 
-  function SC_Exploration_updateLocalOffsets(delta: float) {
+  function SC_Exploration_updateLocalOffsets(
+    delta: float,
+    angle_distance: float,
+    absolute_angle_distance: float,
+    player_speed: float
+  ) {
     // the value is lerped as it can quickly change when the player walks towards
     // the camera and goes from left to right.
     if (player.smart_camera_data.settings.exploration_autocenter_enabled) {
@@ -636,7 +684,11 @@ state SC_Exploration in SC_processor {
     }
   }
 
-  function SC_Exploration_updateDesiredOffset() {
+  function SC_Exploration_updateDesiredOffset(
+    feet_offset: Vector,
+    feet_distance: float,
+    player_speed: float
+  ) {
     player.smart_camera_data.processor_desired_offset = Vector(
       // x axis: horizontal position, left to right
       player.smart_camera_data.exploration_local_x_offset
