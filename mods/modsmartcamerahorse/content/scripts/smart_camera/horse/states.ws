@@ -3,28 +3,24 @@
  * frame, while the CR4PlayerStateHorseRiding ticks only write the camera's
  * current state and apply the desired values computed by this state.
  */
-state SC_Horse in SC_processor
-{
-  event OnEntry()
-  {
+state SC_Horse in SC_processor {
+  event OnEnter() {
     player.smart_camera_data.processor_active_state = 'SC_Horse';
 
     // forces a bone index refetch on the first iteration, previously done
     // through previous_camera_mode.
     player.smart_camera_data.horse_bone_index_pelvis = -999;
 
-    updateHorse();
+    SC_Horse_update();
   }
 
-  event OnExit()
-  {
+  event OnExit() {
     // the exploration camera zeroes the camera's roll angle on its first tick
     // after the horse camera.
     player.smart_camera_data.processor_reset_roll = true;
   }
 
-  function updateHorse()
-  {
+  function SC_Horse_update() {
     var absolute_angle_distance: float;
     var angle_distance: float;
     var delta: float;

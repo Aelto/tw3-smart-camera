@@ -8,19 +8,16 @@
  * the camera, and writes back the current camera position and rotation so the
  * states can adjust their calculations based on them.
  */
-statemachine class SC_processor
-{
+statemachine class SC_processor {
   var player: CR4Player;
   var last_frame_time: float;
 
-  function init(newPlayer: CR4Player)
-  {
+  function init(newPlayer: CR4Player) {
     player = newPlayer;
     GoToState('SC_Default');
   }
 
-  function pickState(): name
-  {
+  function pickState(): name {
     if (
       !player.smart_camera_data.settings.is_enabled_in_combat &&
       !player.smart_camera_data.settings.is_enabled_in_exploration
@@ -35,8 +32,7 @@ statemachine class SC_processor
     return 'SC_Exploration';
   }
 
-  function frameDelta(): float
-  {
+  function frameDelta(): float {
     var delta: float;
     var now: float;
 
@@ -59,8 +55,7 @@ statemachine class SC_processor
   function applyCamera(
     out moveData: SCameraMovementData,
     delta: float
-  )
-  {
+  ) {
     var camera: CCustomCamera;
     var data: SC_data;
 
@@ -129,18 +124,15 @@ statemachine class SC_processor
   }
 }
 
-state SC_Default in SC_processor
-{
-  event OnEntry()
-  {
+state SC_Default in SC_processor {
+  event OnEnter() {
     player.smart_camera_data.processor_active_state = 'SC_Default';
     player.smart_camera_data.processor_camera_active = false;
 
-    updateDefault();
+    SC_Default_update();
   }
 
-  function updateDefault()
-  {
+  function SC_Default_update() {
     var desired: name;
 
     while (true) {
@@ -156,17 +148,14 @@ state SC_Default in SC_processor
   }
 }
 
-state SC_Combat in SC_processor
-{
-  event OnEntry()
-  {
+state SC_Combat in SC_processor {
+  event OnEnter() {
     player.smart_camera_data.processor_active_state = 'SC_Combat';
 
-    updateCombat();
+    SC_Combat_update();
   }
 
-  function updateCombat()
-  {
+  function SC_Combat_update() {
     var delta: float;
     var is_mean_position_too_high: bool;
     var player_heading: float;
@@ -359,17 +348,14 @@ state SC_Combat in SC_processor
   }
 }
 
-state SC_Exploration in SC_processor
-{
-  event OnEntry()
-  {
+state SC_Exploration in SC_processor {
+  event OnEnter() {
     player.smart_camera_data.processor_active_state = 'SC_Exploration';
 
-    updateExploration();
+    SC_Exploration_update();
   }
 
-  function updateExploration()
-  {
+  function SC_Exploration_update() {
     var absolute_angle_distance: float;
     var angle_distance: float;
     var delta: float;
