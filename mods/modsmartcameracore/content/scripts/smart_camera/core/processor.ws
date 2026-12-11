@@ -14,7 +14,7 @@ statemachine class SC_processor {
 
   function init(newPlayer: CR4Player) {
     player = newPlayer;
-    GoToState('SC_Default');
+    this.GoToState('SC_Default');
   }
 
   function pickState(): name {
@@ -129,17 +129,17 @@ state SC_Default in SC_processor {
     player.smart_camera_data.processor_active_state = 'SC_Default';
     player.smart_camera_data.processor_camera_active = false;
 
-    SC_Default_update();
+    this.SC_Default_update();
   }
 
   latent function SC_Default_update() {
     var desired: name;
 
     while (true) {
-      desired = pickState();
+      desired = this.pickState();
 
       if (desired != 'SC_Default') {
-        GoToState(desired);
+        this.GoToState(desired);
         return;
       }
 
@@ -152,7 +152,7 @@ state SC_Combat in SC_processor {
   event OnEnterState(prevStateName: name) {
     player.smart_camera_data.processor_active_state = 'SC_Combat';
 
-    SC_Combat_update();
+    this.SC_Combat_update();
   }
 
   latent function SC_Combat_update() {
@@ -162,21 +162,21 @@ state SC_Combat in SC_processor {
     var target_data: SC_CombatTargetData;
 
     while (true) {
-      delta = frameDelta();
+      delta = this.frameDelta();
 
-      if (pickState() != 'SC_Combat') {
-        GoToState(pickState());
+      if (this.pickState() != 'SC_Combat') {
+        this.GoToState(this.pickState());
         return;
       }
 
-      SC_Combat_beginFrame();
-      SC_Combat_updateSmoothing(delta);
-      SC_Combat_updateTargetData(delta, target_data, is_mean_position_too_high, rotation);
-      SC_Combat_updateCursors(delta);
-      SC_Combat_updateYaw(target_data, rotation);
-      SC_Combat_updatePitch(rotation);
-      SC_Combat_updateRoll(rotation);
-      SC_Combat_updateOffset(target_data, is_mean_position_too_high);
+      this.SC_Combat_beginFrame();
+      this.SC_Combat_updateSmoothing(delta);
+      this.SC_Combat_updateTargetData(delta, target_data, is_mean_position_too_high, rotation);
+      this.SC_Combat_updateCursors(delta);
+      this.SC_Combat_updateYaw(target_data, rotation);
+      this.SC_Combat_updatePitch(rotation);
+      this.SC_Combat_updateRoll(rotation);
+      this.SC_Combat_updateOffset(target_data, is_mean_position_too_high);
 
       SleepOneFrame();
     }
@@ -382,7 +382,7 @@ state SC_Exploration in SC_processor {
   event OnEnterState(prevStateName: name) {
     player.smart_camera_data.processor_active_state = 'SC_Exploration';
 
-    SC_Exploration_update();
+    this.SC_Exploration_update();
   }
 
   latent function SC_Exploration_update() {
@@ -396,10 +396,10 @@ state SC_Exploration in SC_processor {
     var rotation_tendency_curved: float;
 
     while (true) {
-      delta = frameDelta();
+      delta = this.frameDelta();
 
-      if (pickState() != 'SC_Exploration') {
-        GoToState(pickState());
+      if (this.pickState() != 'SC_Exploration') {
+        this.GoToState(this.pickState());
         return;
       }
 
@@ -409,30 +409,30 @@ state SC_Exploration in SC_processor {
         continue;
       }
 
-      SC_Exploration_beginFrame();
+      this.SC_Exploration_beginFrame();
 
       feet_distance = 0;
       feet_offset = Vector(0, 0, 0);
 
-      SC_Exploration_updateRotation(rotation, angle_distance, absolute_angle_distance);
-      SC_Exploration_updateInteraction(delta, rotation, player_speed);
-      SC_Exploration_updateSmoothing(delta);
-      SC_Exploration_updateTendency(
+      this.SC_Exploration_updateRotation(rotation, angle_distance, absolute_angle_distance);
+      this.SC_Exploration_updateInteraction(delta, rotation, player_speed);
+      this.SC_Exploration_updateSmoothing(delta);
+      this.SC_Exploration_updateTendency(
         delta,
         player_speed,
         absolute_angle_distance,
         rotation_tendency_curved
       );
-      SC_Exploration_updateShake(delta, player_speed, feet_distance, feet_offset);
-      SC_Exploration_updateYaw(player_speed, absolute_angle_distance, rotation_tendency_curved);
-      SC_Exploration_updateRoll();
-      SC_Exploration_updateLocalOffsets(
+      this.SC_Exploration_updateShake(delta, player_speed, feet_distance, feet_offset);
+      this.SC_Exploration_updateYaw(player_speed, absolute_angle_distance, rotation_tendency_curved);
+      this.SC_Exploration_updateRoll();
+      this.SC_Exploration_updateLocalOffsets(
         delta,
         angle_distance,
         absolute_angle_distance,
         player_speed
       );
-      SC_Exploration_updateDesiredOffset(feet_offset, feet_distance, player_speed);
+      this.SC_Exploration_updateDesiredOffset(feet_offset, feet_distance, player_speed);
 
       SleepOneFrame();
     }

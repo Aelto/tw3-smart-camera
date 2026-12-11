@@ -11,7 +11,7 @@ state SC_Horse in SC_processor {
     // through previous_camera_mode.
     player.smart_camera_data.horse_bone_index_pelvis = -999;
 
-    SC_Horse_update();
+    this.SC_Horse_update();
   }
 
   event OnLeaveState(nextStateName: name) {
@@ -28,10 +28,10 @@ state SC_Horse in SC_processor {
     var horse_speed: float;
 
     while (true) {
-      delta = frameDelta();
+      delta = this.frameDelta();
 
-      if (pickState() != 'SC_Horse') {
-        GoToState(pickState());
+      if (this.pickState() != 'SC_Horse') {
+        this.GoToState(this.pickState());
         return;
       }
 
@@ -41,14 +41,14 @@ state SC_Horse in SC_processor {
         continue;
       }
 
-      SC_Horse_beginFrame();
-      SC_Horse_updateBones(delta, horse);
-      SC_Horse_updateCursors(delta);
-      SC_Horse_updateAutoCenter(horse, horse_speed, angle_distance, absolute_angle_distance);
-      SC_Horse_updatePitch(horse, horse_speed);
-      SC_Horse_updateYaw(horse, horse_speed, absolute_angle_distance);
-      SC_Horse_updateRoll(horse_speed, angle_distance);
-      SC_Horse_updateZoom(horse, horse_speed, absolute_angle_distance);
+      this.SC_Horse_beginFrame();
+      this.SC_Horse_updateBones(delta, horse);
+      this.SC_Horse_updateCursors(delta);
+      this.SC_Horse_updateAutoCenter(horse, horse_speed, angle_distance, absolute_angle_distance);
+      this.SC_Horse_updatePitch(horse, horse_speed);
+      this.SC_Horse_updateYaw(horse, horse_speed, absolute_angle_distance);
+      this.SC_Horse_updateRoll(horse_speed, angle_distance);
+      this.SC_Horse_updateZoom(horse, horse_speed, absolute_angle_distance);
 
       SleepOneFrame();
     }
@@ -263,7 +263,7 @@ function horseCameraPostTick(
   player.smart_camera_data.camera_roll = moveData.pivotRotationValue.Roll;
   player.smart_camera_data.processor_horse_component = horse;
 
-  applyCamera(moveData, delta);
+  this.applyCamera(moveData, delta);
 
   return true;
 }
